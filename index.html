@@ -1,15 +1,18 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>NASA Labs: Online Multiplayer Racing</title>
+    <title>NASA Labs: Split-Screen Racing Pro</title>
     <style>
+        /* === COLORFUL & INTERACTIVE CSS === */
         :root {
             --neon-blue: #00f3ff;
             --neon-pink: #ff00ea;
             --neon-green: #39ff14;
             --neon-yellow: #fff700;
+            --neon-red: #ff003c;
+            --neon-white: #ffffff;
         }
 
         body, html {
@@ -21,290 +24,590 @@
 
         #webgl-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
 
-        /* UI Lobby & Menu */
+        /* Garis Pemisah Tengah (Split Screen) */
+        #split-line {
+            display: none; position: fixed; top: 0; left: 50%;
+            width: 4px; height: 100%; background: white;
+            box-shadow: 0 0 15px white; z-index: 2; transform: translateX(-50%);
+        }
+
+        /* === UI Halaman Utama === */
         #ui-layer {
             position: relative; z-index: 3; display: flex; flex-direction: column;
             align-items: center; text-align: center; min-height: 100vh;
-            background: rgba(0,0,0,0.75); transition: opacity 0.5s;
+            background: rgba(0,0,0,0.7); transition: opacity 1s ease-out;
         }
 
-        .hero { margin-top: 5vh; max-width: 600px; padding: 20px; }
+        header {
+            width: 100%; padding: 20px; display: flex; justify-content: space-between;
+            align-items: center; box-sizing: border-box;
+        }
+
+        .logo {
+            font-size: 1.5rem; font-weight: 900; letter-spacing: 2px;
+            color: var(--neon-blue); text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        .hero { margin-top: 5vh; max-width: 800px; padding: 20px; }
         
         h1 {
-            font-size: 3rem; margin-bottom: 10px;
-            background: -webkit-linear-gradient(45deg, var(--neon-blue), var(--neon-pink));
+            font-size: 3.5rem; margin-bottom: 10px; line-height: 1.1;
+            background: -webkit-linear-gradient(45deg, var(--neon-blue), var(--neon-yellow));
             -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.3));
         }
 
-        .card {
-            background: rgba(255,255,255,0.08); padding: 25px; border-radius: 15px;
-            border: 1px solid rgba(255,255,255,0.2); margin-top: 20px;
-        }
+        p.subtitle { font-size: 1.1rem; color: #d1d1d1; line-height: 1.5; margin-bottom: 20px; }
 
-        input[type="text"] {
-            padding: 12px; font-size: 1.2rem; border-radius: 8px; border: none;
-            text-align: center; width: 200px; margin-bottom: 15px; text-transform: uppercase;
+        /* === COLOR PICKER === */
+        .setup-container {
+            display: flex; justify-content: center; gap: 50px; margin-bottom: 30px;
+            background: rgba(255,255,255,0.1); padding: 20px; border-radius: 15px; border: 1px solid #444;
         }
+        .player-setup h3 { margin-top: 0; font-size: 1.2rem; }
+        .color-options { display: flex; gap: 10px; justify-content: center; }
+        .color-btn {
+            width: 40px; height: 40px; border-radius: 50%; border: 3px solid transparent; cursor: pointer;
+            transition: 0.2s;
+        }
+        .color-btn:hover { transform: scale(1.1); }
+        .color-btn.selected { border-color: white; box-shadow: 0 0 15px white; transform: scale(1.2); }
 
         .cta-button {
-            padding: 12px 30px; font-size: 1.1rem; font-weight: bold; color: white;
+            padding: 15px 50px; font-size: 1.3rem; font-weight: bold; color: white;
             background: linear-gradient(45deg, var(--neon-blue), var(--neon-pink));
             border: none; border-radius: 50px; cursor: pointer; text-transform: uppercase;
-            box-shadow: 0 0 15px var(--neon-blue); margin: 5px; transition: transform 0.2s;
+            box-shadow: 0 0 20px var(--neon-blue); transition: transform 0.2s, box-shadow 0.2s;
         }
-        .cta-button:hover { transform: scale(1.05); }
+        .cta-button:hover { transform: scale(1.1) translateY(-5px); box-shadow: 0 10px 30px var(--neon-pink); }
 
-        /* HUD Gameplay */
-        #hud {
-            display: none; position: fixed; top: 20px; left: 20px; z-index: 3;
+        /* === UI GAMEPLAY MABAR === */
+        .hud {
+            display: none; position: fixed; top: 20px; z-index: 3;
             background: rgba(0,0,0,0.7); padding: 15px 25px; border-radius: 10px;
-            border: 2px solid var(--neon-blue); width: 200px;
+            text-align: center; width: 200px; border: 2px solid white;
         }
+        #hud-p1 { left: 20px; }
+        #hud-p2 { right: 20px; }
+        
+        .hud h2 { margin: 0 0 10px 0; font-size: 1.2rem; }
         .hud-row { display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: bold; margin: 5px 0; }
-        #boost-alert { display: none; color: #ffea00; font-weight: bold; margin-top: 5px; animation: blink 0.2s infinite alternate; }
+        .rank { font-size: 1.5rem; text-shadow: 0 0 10px white; }
+        .controls-hint { font-size: 0.8rem; color: #aaa; margin-top: 10px; }
+        
+        /* Notifikasi Booster */
+        .boost-alert {
+            display: none; font-size: 1.2rem; color: #ffea00; text-shadow: 0 0 10px #ffea00;
+            font-weight: bold; margin-top: 5px; animation: blink 0.2s infinite alternate;
+        }
         @keyframes blink { from { opacity: 1; } to { opacity: 0; } }
 
         /* Win Screen */
         #win-screen {
-            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-            z-index: 10; background: rgba(0,0,0,0.9); padding: 40px; border-radius: 20px;
-            border: 3px solid white; text-align: center; width: 320px;
+            display: none; position: fixed; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); z-index: 10; background: rgba(0,0,0,0.95);
+            padding: 50px; border-radius: 20px; border: 3px solid white;
+            text-align: center; box-shadow: 0 0 50px white; width: 400px;
         }
+        #win-title { font-size: 3rem; margin-top: 0; text-transform: uppercase; }
     </style>
 </head>
 <body>
 
+    <!-- 3D Canvas Layer -->
     <div id="webgl-container"></div>
+    <div id="split-line"></div>
 
-    <!-- HUD Game -->
-    <div id="hud">
-        <h2 style="margin:0 0 10px 0; color:var(--neon-blue)">STATUS BALAPAN</h2>
-        <div class="hud-row"><span>JARAK:</span> <span id="dist-text">3000</span>m</div>
-        <div id="boost-alert">⚡ BOOSTER TURBO ⚡</div>
-        <p style="font-size:0.8rem; color:#aaa; margin-top:10px;">Kontrol: WASD / Panah</p>
+    <!-- HUD P1 (Kiri) -->
+    <div id="hud-p1" class="hud">
+        <h2 id="name-p1">PLAYER 1</h2>
+        <div class="hud-row"><span>POS:</span> <span class="rank" id="rank-p1">1/4</span></div>
+        <div class="hud-row"><span>JARAK:</span> <span id="dist-p1">3000</span>m</div>
+        <div class="boost-alert" id="boost-alert-1">⚡ BOOSTER AKTIF ⚡</div>
+        <div class="controls-hint">Kontrol: W, A, S, D</div>
+    </div>
+
+    <!-- HUD P2 (Kanan) -->
+    <div id="hud-p2" class="hud">
+        <h2 id="name-p2">PLAYER 2</h2>
+        <div class="hud-row"><span>POS:</span> <span class="rank" id="rank-p2">2/4</span></div>
+        <div class="hud-row"><span>JARAK:</span> <span id="dist-p2">3000</span>m</div>
+        <div class="boost-alert" id="boost-alert-2">⚡ BOOSTER AKTIF ⚡</div>
+        <div class="controls-hint">Kontrol: Tanda Panah</div>
     </div>
 
     <!-- Win Screen -->
     <div id="win-screen">
-        <h1 id="win-title" style="font-size:2.5rem; margin:0 0 15px 0;">MENANG!</h1>
-        <button class="cta-button" onclick="location.reload()">Main Lagi</button>
+        <h1 id="win-title">PLAYER ? MENANG!</h1>
+        <p id="win-desc">Balapan selesai.</p>
+        <br>
+        <button class="cta-button" onclick="location.reload()">Tanding Ulang!</button>
     </div>
 
-    <!-- UI Lobby / Menu Utama -->
+    <!-- Landing Page UI -->
     <div id="ui-layer">
+        <header>
+            <div class="logo">NASA Student Labs</div>
+        </header>
         <div class="hero">
-            <h1>NASA Race Online</h1>
-            <p>Mabar balapan roket secara online via Link Peer-to-Peer!</p>
+            <h1>Split-Screen Racing Pro</h1>
+            <p class="subtitle">Pilih warnamu, ambil cincin booster untuk kecepatan turbo, dan hindari rintangan!</p>
             
-            <div class="card">
-                <h3>OPSI 1: BUAT ROOM (HOST)</h3>
-                <button class="cta-button" onclick="createRoom()">Buat Kode Room</button>
-                <p id="host-code-display" style="font-size: 1.5rem; font-weight: bold; color: var(--neon-yellow); margin-top: 10px;"></p>
+            <div class="setup-container">
+                <!-- Pilihan Warna Player 1 -->
+                <div class="player-setup">
+                    <h3 style="color: var(--neon-white)">Player 1 (WASD)</h3>
+                    <div class="color-options" id="colors-p1">
+                        <div class="color-btn selected" style="background: #00f3ff;" onclick="selectColor(1, 0x00f3ff, '#00f3ff')"></div>
+                        <div class="color-btn" style="background: #ff00ea;" onclick="selectColor(1, 0xff00ea, '#ff00ea')"></div>
+                        <div class="color-btn" style="background: #39ff14;" onclick="selectColor(1, 0x39ff14, '#39ff14')"></div>
+                        <div class="color-btn" style="background: #fff700;" onclick="selectColor(1, 0xfff700, '#fff700')"></div>
+                        <div class="color-btn" style="background: #ff003c;" onclick="selectColor(1, 0xff003c, '#ff003c')"></div>
+                    </div>
+                </div>
+                <!-- Pilihan Warna Player 2 -->
+                <div class="player-setup">
+                    <h3 style="color: var(--neon-white)">Player 2 (Panah)</h3>
+                    <div class="color-options" id="colors-p2">
+                        <div class="color-btn" style="background: #00f3ff;" onclick="selectColor(2, 0x00f3ff, '#00f3ff')"></div>
+                        <div class="color-btn" style="background: #ff00ea;" onclick="selectColor(2, 0xff00ea, '#ff00ea')"></div>
+                        <div class="color-btn" style="background: #39ff14;" onclick="selectColor(2, 0x39ff14, '#39ff14')"></div>
+                        <div class="color-btn selected" style="background: #fff700;" onclick="selectColor(2, 0xfff700, '#fff700')"></div>
+                        <div class="color-btn" style="background: #ff003c;" onclick="selectColor(2, 0xff003c, '#ff003c')"></div>
+                    </div>
+                </div>
             </div>
 
-            <div class="card">
-                <h3>OPSI 2: GABUNG ROOM</h3>
-                <input type="text" id="join-code-input" placeholder="KODE ROOM" maxlength="4"><br>
-                <button class="cta-button" style="background: linear-gradient(45deg, var(--neon-green), var(--neon-blue));" onclick="joinRoom()">Masuk Room</button>
-            </div>
-            <p id="status-text" style="color: #aaa; margin-top: 15px; font-weight: bold;"></p>
+            <button class="cta-button" onclick="startGame()">Mulai Mabar 🚀</button>
         </div>
     </div>
 
-    <!-- Library Three.js & PeerJS -->
+    <!-- Load Three.js -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
-
     <script>
-        // === GAME STATE & MULTIPLAYER VARS ===
-        let isPlaying = false, isGameOver = false, isHost = false;
-        let peer = null, conn = null;
-        const finishX = 3000, roadWidth = 80;
+        // === GAME STATE & VARIABEL WARNA ===
+        let isPlaying = false, isGameOver = false;
         const keys = { w: false, a: false, s: false, d: false, arrowup: false, arrowdown: false, arrowleft: false, arrowright: false };
+        
+        let p1ColorHex = 0x00f3ff, p1ColorCss = '#00f3ff';
+        let p2ColorHex = 0xfff700, p2ColorCss = '#fff700';
 
-        // === SCENE THREE.JS ===
+        const normalMaxSpeed = 1.6; 
+        const boostMaxSpeed = 2.8; // Kecepatan saat ambil item
+        const finishX = 3000;
+        const roadWidth = 100;
+
+        // FUNGSI PILIH WARNA UI
+        function selectColor(player, hex, css) {
+            const container = document.getElementById(player === 1 ? 'colors-p1' : 'colors-p2');
+            const btns = container.getElementsByClassName('color-btn');
+            for(let btn of btns) btn.classList.remove('selected');
+            event.target.classList.add('selected');
+
+            if(player === 1) { p1ColorHex = hex; p1ColorCss = css; }
+            else { p2ColorHex = hex; p2ColorCss = css; }
+            
+            // Ubah warna mobil di layar background secara real-time
+            if(player === 1) updateCarColor(player1, hex);
+            if(player === 2) updateCarColor(player2, hex);
+        }
+
+        // === SCENE SETUP ===
         const container = document.getElementById('webgl-container');
         const scene = new THREE.Scene();
         scene.fog = new THREE.FogExp2(0x1a1a2e, 0.012);
 
-        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4000);
-        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.setScissorTest(false);
         container.appendChild(renderer.domElement);
 
-        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
-        const light = new THREE.PointLight(0xff00ea, 2, 100); light.position.set(5, 5, 5); scene.add(light);
+        const camera1 = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4000);
+        const camera2 = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4000);
 
-        // === JALANAN & RINNGAN ===
-        const road = new THREE.Mesh(new THREE.PlaneGeometry(finishX + 1000, roadWidth), new THREE.MeshBasicMaterial({ color: 0x111118 }));
-        road.rotation.x = -Math.PI / 2; road.position.set(finishX / 2, -2.8, 0); scene.add(road);
+        scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+        const pointLight = new THREE.PointLight(0xff00ea, 2, 100);
+        pointLight.position.set(5, 5, 5);
+        scene.add(pointLight);
 
-        // Booster Rings
+        // === LINTASAN ===
+        const roadGeo = new THREE.PlaneGeometry(finishX + 1000, roadWidth);
+        const roadMat = new THREE.MeshBasicMaterial({ color: 0x111118 });
+        const road = new THREE.Mesh(roadGeo, roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.position.set(finishX / 2, -2.8, 0);
+        scene.add(road);
+
+        const borderGeo = new THREE.BoxGeometry(finishX + 1000, 2, 2);
+        const borderLeft = new THREE.Mesh(borderGeo, new THREE.MeshBasicMaterial({ color: 0x00f3ff }));
+        borderLeft.position.set(finishX / 2, -1.8, -(roadWidth/2));
+        scene.add(borderLeft);
+        
+        const borderRight = new THREE.Mesh(borderGeo, new THREE.MeshBasicMaterial({ color: 0xff00ea }));
+        borderRight.position.set(finishX / 2, -1.8, (roadWidth/2));
+        scene.add(borderRight);
+
+        // === FUNGSI PEMBUAT MOBIL ===
+        function createCar(bodyColorHex) {
+            const group = new THREE.Group();
+            
+            // Body Material dibuat tersendiri agar bisa diubah warnanya
+            const bodyMat = new THREE.MeshPhongMaterial({ color: bodyColorHex, shininess: 100 });
+            const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), bodyMat);
+            group.add(body);
+
+            const wheelGeo = new THREE.CylinderGeometry(0.6, 0.6, 0.4, 16);
+            const wheelMat = new THREE.MeshPhongMaterial({ color: 0x111111 });
+            const wheels = [];
+            [[-1.5, -0.8, 1.1], [1.5, -0.8, 1.1], [-1.5, -0.8, -1.1], [1.5, -0.8, -1.1]].forEach(pos => {
+                const w = new THREE.Mesh(wheelGeo, wheelMat);
+                w.rotation.x = Math.PI / 2;
+                w.position.set(...pos);
+                group.add(w);
+                wheels.push(w);
+            });
+
+            const booster = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 6, 16), new THREE.MeshPhongMaterial({ color: 0xdddddd }));
+            booster.rotation.z = Math.PI / 2;
+            booster.position.set(-1, 1.5, 0);
+            group.add(booster);
+
+            const fire = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3, 16), new THREE.MeshBasicMaterial({ color: 0xffaa00 }));
+            fire.rotation.z = Math.PI / 2;
+            fire.position.set(-5, 1.5, 0);
+            fire.visible = false;
+            group.add(fire);
+
+            const coneMat = new THREE.MeshPhongMaterial({ color: bodyColorHex });
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2, 16), coneMat);
+            cone.rotation.z = -Math.PI / 2;
+            cone.position.set(3, 1.5, 0);
+            group.add(cone);
+
+            group.position.y = -1;
+            return { group, wheels, fire, speed: 0, boostTimer: 0, bodyMat, coneMat };
+        }
+
+        function updateCarColor(car, hex) {
+            car.bodyMat.color.setHex(hex);
+            car.coneMat.color.setHex(hex);
+        }
+
+        // Buat Mobil
+        const player1 = createCar(p1ColorHex); 
+        player1.group.position.set(0, -2, -15);
+        scene.add(player1.group);
+
+        const player2 = createCar(p2ColorHex);
+        player2.group.position.set(0, -2, 15);
+        scene.add(player2.group);
+
+        const bot1 = createCar(0x444444); // Bot Abu-abu
+        bot1.group.position.set(0, -2, -35);
+        bot1.baseMaxSpeed = 1.45;
+        scene.add(bot1.group);
+
+        const bot2 = createCar(0xffffff); // Bot Putih
+        bot2.group.position.set(0, -2, 35);
+        bot2.baseMaxSpeed = 1.5;
+        scene.add(bot2.group);
+
+        const allCars = [player1, player2, bot1, bot2];
+
+        // === START & FINISH LINE ===
+        function createArch(colorHex, xPos) {
+            const archGroup = new THREE.Group();
+            const mat = new THREE.MeshBasicMaterial({ color: colorHex, wireframe: true });
+            const p1 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 25, 8), mat); p1.position.set(0, 12.5, -50);
+            const p2 = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 25, 8), mat); p2.position.set(0, 12.5, 50);
+            const top = new THREE.Mesh(new THREE.BoxGeometry(2, 4, 102), mat); top.position.set(0, 25, 0);
+            archGroup.add(p1); archGroup.add(p2); archGroup.add(top);
+            archGroup.position.set(xPos, -2.8, 0);
+            scene.add(archGroup);
+        }
+        createArch(0xffffff, 0);
+        createArch(0xff00ea, finishX);
+
+        // === RINTANGAN DI JALAN (Dikurangi dari 250 jadi 100) ===
+        const obstacles = [];
+        const obsGeo = new THREE.BoxGeometry(5, 5, 5);
+        const asterGeo = new THREE.DodecahedronGeometry(3.5);
+        const obsMat = new THREE.MeshPhongMaterial({ color: 0xff00ea });
+        const asterMat = new THREE.MeshPhongMaterial({ color: 0x888888, flatShading: true });
+
+        for (let i = 0; i < 100; i++) {
+            const isBox = Math.random() > 0.5;
+            const obs = new THREE.Mesh(isBox ? obsGeo : asterGeo, isBox ? obsMat : asterMat);
+            obs.position.set(200 + Math.random() * (finishX - 300), -1, (Math.random() - 0.5) * (roadWidth - 10));
+            obs.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+            obs.userData = { radius: 3.5 }; 
+            scene.add(obs);
+            obstacles.push(obs);
+        }
+
+        // === ITEM BOOSTER (Cincin Emas) ===
         const items = [];
-        for (let i = 0; i < 30; i++) {
-            const item = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.5, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffea00 }));
+        const itemGeo = new THREE.TorusGeometry(2.5, 0.5, 8, 24);
+        const itemMat = new THREE.MeshBasicMaterial({ color: 0xffea00 }); // Emas terang
+        
+        for (let i = 0; i < 40; i++) {
+            const item = new THREE.Mesh(itemGeo, itemMat);
+            // Tersebar di lintasan
             item.position.set(300 + Math.random() * (finishX - 500), -0.5, (Math.random() - 0.5) * (roadWidth - 15));
             item.rotation.y = Math.PI / 2;
-            scene.add(item); items.push(item);
+            item.userData = { active: true };
+            scene.add(item);
+            items.push(item);
         }
 
-        // === CREATE MOBIL ===
-        function createCar(colorHex) {
-            const group = new THREE.Group();
-            const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshPhongMaterial({ color: colorHex }));
-            group.add(body);
-            const fire = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3, 16), new THREE.MeshBasicMaterial({ color: 0xffaa00 }));
-            fire.rotation.z = Math.PI / 2; fire.position.set(-5, 1.5, 0); fire.visible = false; group.add(fire);
-            group.position.y = -2;
-            return { group, fire, speed: 0, boostTimer: 0 };
-        }
-
-        const myCar = createCar(0x00f3ff); // Mobil Saya (Biru)
-        const opponentCar = createCar(0xff00ea); // Mobil Lawan (Pink)
-        scene.add(myCar.group); scene.add(opponentCar.group);
-
-        // === PEERJS LOBBY SYSTEM ===
-        function initPeer(customId = null) {
-            peer = customId ? new Peer(customId) : new Peer();
-            
-            peer.on('open', (id) => {
-                if (isHost) {
-                    document.getElementById('host-code-display').innerText = `KODE: ${id}`;
-                    document.getElementById('status-text').innerText = "Menunggu lawan bergabung...";
-                }
-            });
-
-            peer.on('connection', (c) => {
-                conn = c; setupConnection();
-            });
-
-            peer.on('error', (err) => {
-                alert("Kode Room sudah dipakai atau bermasalah. Coba lagi!");
-                location.reload();
-            });
-        }
-
-        function createRoom() {
-            isHost = true;
-            const randomCode = Math.floor(1000 + Math.random() * 9000).toString(); // Kode 4 Angka
-            initPeer(randomCode);
-        }
-
-        function joinRoom() {
-            isHost = false;
-            const code = document.getElementById('join-code-input').value.trim();
-            if (code.length !== 4) return alert("Masukkan 4 digit kode room!");
-            
-            document.getElementById('status-text').innerText = "Menghubungkan ke Room...";
-            peer = new Peer();
-            peer.on('open', () => {
-                conn = peer.connect(code);
-                setupConnection();
-            });
-        }
-
-        function setupConnection() {
-            conn.on('open', () => {
-                document.getElementById('ui-layer').style.display = 'none';
-                document.getElementById('hud').style.display = 'block';
-                
-                // Atur posisi awal
-                myCar.group.position.set(0, -2, isHost ? -10 : 10);
-                opponentCar.group.position.set(0, -2, isHost ? 10 : -10);
-                
-                isPlaying = true;
-            });
-
-            // Menerima Data dari Lawan secara Real-time
-            conn.on('data', (data) => {
-                if (data.type === 'update') {
-                    opponentCar.group.position.set(data.x, data.y, data.z);
-                    opponentCar.group.rotation.y = data.ry;
-                    opponentCar.fire.visible = data.fire;
-                } else if (data.type === 'win') {
-                    triggerWin("LAWAN MENANG!", "#ff00ea");
-                }
-            });
-        }
-
-        // === INPUT HANDLER ===
+        // === INPUTS ===
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (e) => {
+            if (isPlaying) return;
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
         document.addEventListener('keydown', (e) => { if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true; });
         document.addEventListener('keyup', (e) => { if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false; });
+
+        window.addEventListener('resize', () => {
+            if (!isPlaying) {
+                camera1.aspect = window.innerWidth / window.innerHeight;
+                camera1.updateProjectionMatrix();
+            } else {
+                camera1.aspect = (window.innerWidth / 2) / window.innerHeight;
+                camera1.updateProjectionMatrix();
+                camera2.aspect = (window.innerWidth / 2) / window.innerHeight;
+                camera2.updateProjectionMatrix();
+            }
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // === START GAME ===
+        window.startGame = function() {
+            // Setup HUD Colors & Borders
+            document.getElementById('hud-p1').style.borderColor = p1ColorCss;
+            document.getElementById('name-p1').style.color = p1ColorCss;
+            
+            document.getElementById('hud-p2').style.borderColor = p2ColorCss;
+            document.getElementById('name-p2').style.color = p2ColorCss;
+
+            document.getElementById('ui-layer').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('ui-layer').style.display = 'none';
+                document.getElementById('hud-p1').style.display = 'block';
+                document.getElementById('hud-p2').style.display = 'block';
+                document.getElementById('split-line').style.display = 'block';
+            }, 500);
+
+            camera1.aspect = (window.innerWidth / 2) / window.innerHeight;
+            camera1.updateProjectionMatrix();
+            camera2.aspect = (window.innerWidth / 2) / window.innerHeight;
+            camera2.updateProjectionMatrix();
+
+            isPlaying = true;
+            renderer.setScissorTest(true);
+        };
+
+        // TABRAKAN DENGAN RINTANGAN
+        function handleCollision(carObj, isPlayer1, isPlayer2) {
+            const carRadius = 2.5;
+            for(let i=0; i<obstacles.length; i++) {
+                const obs = obstacles[i];
+                if (Math.abs(obs.position.x - carObj.group.position.x) < 20) {
+                    const dist = carObj.group.position.distanceTo(obs.position);
+                    const minDist = carRadius + obs.userData.radius;
+                    if (dist < minDist) {
+                        const push = carObj.group.position.clone().sub(obs.position).normalize().multiplyScalar(minDist - dist);
+                        carObj.group.position.add(push);
+                        carObj.speed *= -0.5; // Mundur terpelanting
+                        carObj.boostTimer = 0; // Hilangkan booster jika nabrak
+                        
+                        if(isPlayer1) camera1.position.x += (Math.random() - 0.5) * 4;
+                        if(isPlayer2) camera2.position.x += (Math.random() - 0.5) * 4;
+                        
+                        if(!isPlayer1 && !isPlayer2) carObj.group.position.z += (Math.random() > 0.5 ? 15 : -15);
+                    }
+                }
+            }
+            if (carObj.group.position.z > (roadWidth/2 - 3)) carObj.group.position.z = roadWidth/2 - 3;
+            if (carObj.group.position.z < -(roadWidth/2 - 3)) carObj.group.position.z = -(roadWidth/2 - 3);
+        }
+
+        // AMBIL ITEM BOOSTER
+        function handleItems(carObj, playerId) {
+            for(let i=0; i<items.length; i++) {
+                const item = items[i];
+                if(item.userData.active && Math.abs(item.position.x - carObj.group.position.x) < 5) {
+                    const dist = carObj.group.position.distanceTo(item.position);
+                    if(dist < 4) {
+                        item.userData.active = false;
+                        item.visible = false; // Item menghilang
+                        carObj.boostTimer = 120; // Turbo aktif selama ~2 detik (120 frame)
+                        carObj.speed += 1.0; // Langsung melesat
+
+                        // Tampilkan tulisan booster di layar pemain
+                        if(playerId === 1) document.getElementById('boost-alert-1').style.display = 'block';
+                        if(playerId === 2) document.getElementById('boost-alert-2').style.display = 'block';
+                    }
+                }
+            }
+            // Matikan tulisan jika waktu habis
+            if(playerId === 1 && carObj.boostTimer === 0) document.getElementById('boost-alert-1').style.display = 'none';
+            if(playerId === 2 && carObj.boostTimer === 0) document.getElementById('boost-alert-2').style.display = 'none';
+        }
+
+        // UPDATE FISIKA MOBIL PEMAIN
+        function updateCarDrive(car, gas, rem, left, right, playerId) {
+            const currentMaxSpeed = (car.boostTimer > 0) ? boostMaxSpeed : normalMaxSpeed;
+            if(car.boostTimer > 0) {
+                car.boostTimer--;
+                car.fire.scale.y = 2.5; // Api panjang saat turbo
+                car.fire.material.color.setHex(0x00ffff); // Api biru
+            } else {
+                car.fire.material.color.setHex(0xffaa00); // Api oranye normal
+            }
+
+            if (gas || car.boostTimer > 0) { 
+                car.speed += 0.03; 
+                car.fire.visible = true; 
+                if(car.boostTimer === 0) car.fire.scale.y = 1 + Math.random() * 0.5; 
+            }
+            else if (rem) { car.speed -= 0.06; car.fire.visible = false; }
+            else { car.fire.visible = false; }
+
+            car.speed *= 0.98; // Gesekan
+            car.speed = Math.max(Math.min(car.speed, currentMaxSpeed), -normalMaxSpeed / 2);
+
+            if (Math.abs(car.speed) > 0.01) {
+                const turn = 0.04 * (car.speed > 0 ? 1 : -1);
+                if (left) car.group.rotation.y += turn;
+                if (right) car.group.rotation.y -= turn;
+            }
+
+            car.group.translateX(car.speed);
+            car.group.position.y = -2;
+            car.wheels.forEach(w => w.rotation.z -= car.speed);
+
+            handleItems(car, playerId);
+        }
+
+        // UPDATE FISIKA BOT
+        function updateBot(bot) {
+            const currentMaxSpeed = (bot.boostTimer > 0) ? boostMaxSpeed : bot.baseMaxSpeed;
+            if(bot.boostTimer > 0) {
+                bot.boostTimer--;
+                bot.fire.scale.y = 2.5; bot.fire.material.color.setHex(0x00ffff);
+            } else {
+                bot.fire.material.color.setHex(0xffaa00);
+            }
+
+            if (bot.group.position.x < finishX) {
+                bot.speed += 0.02;
+                if (bot.speed > currentMaxSpeed) bot.speed = currentMaxSpeed;
+                bot.fire.visible = true; 
+                if(bot.boostTimer === 0) bot.fire.scale.y = 1 + Math.random() * 0.5;
+            } else {
+                bot.fire.visible = false; bot.speed *= 0.95;
+            }
+            bot.group.translateX(bot.speed);
+            bot.group.position.y = -2;
+            bot.wheels.forEach(w => w.rotation.z -= bot.speed);
+            
+            handleItems(bot, 0); // Bot juga bisa ambil item
+        }
+
+        function getRank(car) {
+            let rank = 1;
+            allCars.forEach(other => { if(other.group.position.x > car.group.position.x) rank++; });
+            return rank;
+        }
+
+        function triggerWin(winnerName, colorCss) {
+            if(isGameOver) return;
+            isGameOver = true;
+            document.getElementById('hud-p1').style.display = 'none';
+            document.getElementById('hud-p2').style.display = 'none';
+            document.getElementById('split-line').style.display = 'none';
+            
+            const winScreen = document.getElementById('win-screen');
+            winScreen.style.display = 'block';
+            winScreen.style.borderColor = colorCss;
+            winScreen.style.boxShadow = `0 0 50px ${colorCss}`;
+            
+            const title = document.getElementById('win-title');
+            title.innerText = `${winnerName} MENANG!`;
+            title.style.color = colorCss;
+            
+            renderer.setScissorTest(false);
+            renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+        }
 
         // === GAME LOOP ===
         function animate() {
             requestAnimationFrame(animate);
 
-            if (isPlaying && !isGameOver) {
-                // 1. KONTROL MOBIL LOKAL
-                const gas = keys.w || keys.arrowup;
-                const rem = keys.s || keys.arrowdown;
-                const left = keys.a || keys.arrowleft;
-                const right = keys.d || keys.arrowright;
+            // Putar item cincin agar terlihat menarik
+            items.forEach(item => { if(item.userData.active) item.rotation.x += 0.05; });
 
-                const maxSpeed = (myCar.boostTimer > 0) ? 2.8 : 1.6;
-                if(myCar.boostTimer > 0) myCar.boostTimer--;
+            if (!isPlaying) {
+                // Kamera menu utama memutar melihat player 1
+                player1.group.rotation.y += (mouseX * 1.5 - player1.group.rotation.y) * 0.05;
+                player1.group.rotation.x += (-mouseY * 1.5 - player1.group.rotation.x) * 0.05;
+                camera1.position.set(0, 2, 12);
+                camera1.lookAt(0,0,0);
+                renderer.render(scene, camera1);
 
-                if (gas || myCar.boostTimer > 0) { myCar.speed += 0.03; myCar.fire.visible = true; }
-                else if (rem) { myCar.speed -= 0.06; myCar.fire.visible = false; }
-                else { myCar.fire.visible = false; }
+            } else if (isPlaying && !isGameOver) {
+                // Update Players
+                updateCarDrive(player1, keys.w, keys.s, keys.a, keys.d, 1);
+                handleCollision(player1, true, false);
 
-                myCar.speed *= 0.98;
-                myCar.speed = Math.max(Math.min(myCar.speed, maxSpeed), -0.5);
+                updateCarDrive(player2, keys.arrowup, keys.arrowdown, keys.arrowleft, keys.arrowright, 2);
+                handleCollision(player2, false, true);
 
-                if (Math.abs(myCar.speed) > 0.01) {
-                    const turn = 0.04 * (myCar.speed > 0 ? 1 : -1);
-                    if (left) myCar.group.rotation.y += turn;
-                    if (right) myCar.group.rotation.y -= turn;
-                }
+                // Update Bots
+                updateBot(bot1); handleCollision(bot1, false, false);
+                updateBot(bot2); handleCollision(bot2, false, false);
 
-                myCar.group.translateX(myCar.speed);
+                // Update HUD
+                document.getElementById('rank-p1').innerText = `${getRank(player1)}/4`;
+                document.getElementById('dist-p1').innerText = Math.max(0, Math.floor(finishX - player1.group.position.x));
+                
+                document.getElementById('rank-p2').innerText = `${getRank(player2)}/4`;
+                document.getElementById('dist-p2').innerText = Math.max(0, Math.floor(finishX - player2.group.position.x));
 
-                // Cek Item Booster
-                items.forEach(item => {
-                    if (item.visible && myCar.group.position.distanceTo(item.position) < 4) {
-                        item.visible = false;
-                        myCar.boostTimer = 100;
-                    }
-                });
+                // Cek Finish
+                if (player1.group.position.x >= finishX) triggerWin("PLAYER 1", p1ColorCss);
+                else if (player2.group.position.x >= finishX) triggerWin("PLAYER 2", p2ColorCss);
+                else if (bot1.group.position.x >= finishX) triggerWin("BOT ABU-ABU", "#aaaaaa");
+                else if (bot2.group.position.x >= finishX) triggerWin("BOT PUTIH", "#ffffff");
 
-                document.getElementById('boost-alert').style.display = (myCar.boostTimer > 0) ? 'block' : 'none';
-                document.getElementById('dist-text').innerText = Math.max(0, Math.floor(finishX - myCar.group.position.x));
+                // Update Kamera
+                const relCamOffset = new THREE.Vector3(-20, 8, 0);
+                
+                const cam1Offset = relCamOffset.clone().applyMatrix4(player1.group.matrixWorld);
+                camera1.position.lerp(cam1Offset, 0.1);
+                camera1.lookAt(player1.group.position);
 
-                // 2. KIRIM POSISI KE LAWAN VIA PEERJS
-                if (conn && conn.open) {
-                    conn.send({
-                        type: 'update',
-                        x: myCar.group.position.x, y: myCar.group.position.y, z: myCar.group.position.z,
-                        ry: myCar.group.rotation.y, fire: myCar.fire.visible
-                    });
-                }
+                const cam2Offset = relCamOffset.clone().applyMatrix4(player2.group.matrixWorld);
+                camera2.position.lerp(cam2Offset, 0.1);
+                camera2.lookAt(player2.group.position);
 
-                // 3. CEK FINISH
-                if (myCar.group.position.x >= finishX) {
-                    conn.send({ type: 'win' });
-                    triggerWin("KAMU MENANG!", "#00f3ff");
-                }
+                // Split Screen Render
+                const hw = window.innerWidth / 2, h = window.innerHeight;
+                renderer.setViewport(0, 0, hw, h);
+                renderer.setScissor(0, 0, hw, h);
+                renderer.render(scene, camera1);
 
-                // 4. KAMERA KANAN/KIRI MENGIKUTI MOBIL SAYA
-                const camOffset = new THREE.Vector3(-20, 8, 0).applyMatrix4(myCar.group.matrixWorld);
-                camera.position.lerp(camOffset, 0.1);
-                camera.lookAt(myCar.group.position);
+                renderer.setViewport(hw, 0, hw, h);
+                renderer.setScissor(hw, 0, hw, h);
+                renderer.render(scene, camera2);
+            } else if (isGameOver) {
+                renderer.render(scene, camera1);
             }
-
-            renderer.render(scene, camera);
         }
-
-        function triggerWin(titleText, colorHex) {
-            isGameOver = true;
-            document.getElementById('hud').style.display = 'none';
-            const winScreen = document.getElementById('win-screen');
-            winScreen.style.display = 'block';
-            winScreen.style.borderColor = colorHex;
-            document.getElementById('win-title').innerText = titleText;
-            document.getElementById('win-title').style.color = colorHex;
-        }
-
         animate();
     </script>
 </body>
