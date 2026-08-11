@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NASA Labs: Online Multiplayer Racing</title>
+    <style>
+        :root {
+            --neon-blue: #00f3ff;
+            --neon-pink: #ff00ea;
+            --neon-green: #39ff14;
+            --neon-yellow: #fff700;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            font-family: 'Arial', sans-serif;
+            background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+            color: white;
+        }
+
+        #webgl-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+
+        /* UI Lobby & Menu */
+        #ui-layer {
+            position: relative; z-index: 3; display: flex; flex-direction: column;
+            align-items: center; text-align: center; min-height: 100vh;
+            background: rgba(0,0,0,0.75); transition: opacity 0.5s;
+        }
+
+        .hero { margin-top: 5vh; max-width: 600px; padding: 20px; }
+        
+        h1 {
+            font-size: 3rem; margin-bottom: 10px;
+            background: -webkit-linear-gradient(45deg, var(--neon-blue), var(--neon-pink));
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+
+        .card {
+            background: rgba(255,255,255,0.08); padding: 25px; border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.2); margin-top: 20px;
+        }
+
+        input[type="text"] {
+            padding: 12px; font-size: 1.2rem; border-radius: 8px; border: none;
+            text-align: center; width: 200px; margin-bottom: 15px; text-transform: uppercase;
+        }
+
+        .cta-button {
+            padding: 12px 30px; font-size: 1.1rem; font-weight: bold; color: white;
+            background: linear-gradient(45deg, var(--neon-blue), var(--neon-pink));
+            border: none; border-radius: 50px; cursor: pointer; text-transform: uppercase;
+            box-shadow: 0 0 15px var(--neon-blue); margin: 5px; transition: transform 0.2s;
+        }
+        .cta-button:hover { transform: scale(1.05); }
+
+        /* HUD Gameplay */
+        #hud {
+            display: none; position: fixed; top: 20px; left: 20px; z-index: 3;
+            background: rgba(0,0,0,0.7); padding: 15px 25px; border-radius: 10px;
+            border: 2px solid var(--neon-blue); width: 200px;
+        }
+        .hud-row { display: flex; justify-content: space-between; font-size: 1.1rem; font-weight: bold; margin: 5px 0; }
+        #boost-alert { display: none; color: #ffea00; font-weight: bold; margin-top: 5px; animation: blink 0.2s infinite alternate; }
+        @keyframes blink { from { opacity: 1; } to { opacity: 0; } }
+
+        /* Win Screen */
+        #win-screen {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 10; background: rgba(0,0,0,0.9); padding: 40px; border-radius: 20px;
+            border: 3px solid white; text-align: center; width: 320px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="webgl-container"></div>
+
+    <!-- HUD Game -->
+    <div id="hud">
+        <h2 style="margin:0 0 10px 0; color:var(--neon-blue)">STATUS BALAPAN</h2>
+        <div class="hud-row"><span>JARAK:</span> <span id="dist-text">3000</span>m</div>
+        <div id="boost-alert">⚡ BOOSTER TURBO ⚡</div>
+        <p style="font-size:0.8rem; color:#aaa; margin-top:10px;">Kontrol: WASD / Panah</p>
+    </div>
+
+    <!-- Win Screen -->
+    <div id="win-screen">
+        <h1 id="win-title" style="font-size:2.5rem; margin:0 0 15px 0;">MENANG!</h1>
+        <button class="cta-button" onclick="location.reload()">Main Lagi</button>
+    </div>
+
+    <!-- UI Lobby / Menu Utama -->
+    <div id="ui-layer">
+        <div class="hero">
+            <h1>NASA Race Online</h1>
+            <p>Mabar balapan roket secara online via Link Peer-to-Peer!</p>
+            
+            <div class="card">
+                <h3>OPSI 1: BUAT ROOM (HOST)</h3>
+                <button class="cta-button" onclick="createRoom()">Buat Kode Room</button>
+                <p id="host-code-display" style="font-size: 1.5rem; font-weight: bold; color: var(--neon-yellow); margin-top: 10px;"></p>
+            </div>
+
+            <div class="card">
+                <h3>OPSI 2: GABUNG ROOM</h3>
+                <input type="text" id="join-code-input" placeholder="KODE ROOM" maxlength="4"><br>
+                <button class="cta-button" style="background: linear-gradient(45deg, var(--neon-green), var(--neon-blue));" onclick="joinRoom()">Masuk Room</button>
+            </div>
+            <p id="status-text" style="color: #aaa; margin-top: 15px; font-weight: bold;"></p>
+        </div>
+    </div>
+
+    <!-- Library Three.js & PeerJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+    <script>
+        // === GAME STATE & MULTIPLAYER VARS ===
+        let isPlaying = false, isGameOver = false, isHost = false;
+        let peer = null, conn = null;
+        const finishX = 3000, roadWidth = 80;
+        const keys = { w: false, a: false, s: false, d: false, arrowup: false, arrowdown: false, arrowleft: false, arrowright: false };
+
+        // === SCENE THREE.JS ===
+        const container = document.getElementById('webgl-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x1a1a2e, 0.012);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 4000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        container.appendChild(renderer.domElement);
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+        const light = new THREE.PointLight(0xff00ea, 2, 100); light.position.set(5, 5, 5); scene.add(light);
+
+        // === JALANAN & RINNGAN ===
+        const road = new THREE.Mesh(new THREE.PlaneGeometry(finishX + 1000, roadWidth), new THREE.MeshBasicMaterial({ color: 0x111118 }));
+        road.rotation.x = -Math.PI / 2; road.position.set(finishX / 2, -2.8, 0); scene.add(road);
+
+        // Booster Rings
+        const items = [];
+        for (let i = 0; i < 30; i++) {
+            const item = new THREE.Mesh(new THREE.TorusGeometry(2.5, 0.5, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffea00 }));
+            item.position.set(300 + Math.random() * (finishX - 500), -0.5, (Math.random() - 0.5) * (roadWidth - 15));
+            item.rotation.y = Math.PI / 2;
+            scene.add(item); items.push(item);
+        }
+
+        // === CREATE MOBIL ===
+        function createCar(colorHex) {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(4, 1.5, 2), new THREE.MeshPhongMaterial({ color: colorHex }));
+            group.add(body);
+            const fire = new THREE.Mesh(new THREE.ConeGeometry(0.8, 3, 16), new THREE.MeshBasicMaterial({ color: 0xffaa00 }));
+            fire.rotation.z = Math.PI / 2; fire.position.set(-5, 1.5, 0); fire.visible = false; group.add(fire);
+            group.position.y = -2;
+            return { group, fire, speed: 0, boostTimer: 0 };
+        }
+
+        const myCar = createCar(0x00f3ff); // Mobil Saya (Biru)
+        const opponentCar = createCar(0xff00ea); // Mobil Lawan (Pink)
+        scene.add(myCar.group); scene.add(opponentCar.group);
+
+        // === PEERJS LOBBY SYSTEM ===
+        function initPeer(customId = null) {
+            peer = customId ? new Peer(customId) : new Peer();
+            
+            peer.on('open', (id) => {
+                if (isHost) {
+                    document.getElementById('host-code-display').innerText = `KODE: ${id}`;
+                    document.getElementById('status-text').innerText = "Menunggu lawan bergabung...";
+                }
+            });
+
+            peer.on('connection', (c) => {
+                conn = c; setupConnection();
+            });
+
+            peer.on('error', (err) => {
+                alert("Kode Room sudah dipakai atau bermasalah. Coba lagi!");
+                location.reload();
+            });
+        }
+
+        function createRoom() {
+            isHost = true;
+            const randomCode = Math.floor(1000 + Math.random() * 9000).toString(); // Kode 4 Angka
+            initPeer(randomCode);
+        }
+
+        function joinRoom() {
+            isHost = false;
+            const code = document.getElementById('join-code-input').value.trim();
+            if (code.length !== 4) return alert("Masukkan 4 digit kode room!");
+            
+            document.getElementById('status-text').innerText = "Menghubungkan ke Room...";
+            peer = new Peer();
+            peer.on('open', () => {
+                conn = peer.connect(code);
+                setupConnection();
+            });
+        }
+
+        function setupConnection() {
+            conn.on('open', () => {
+                document.getElementById('ui-layer').style.display = 'none';
+                document.getElementById('hud').style.display = 'block';
+                
+                // Atur posisi awal
+                myCar.group.position.set(0, -2, isHost ? -10 : 10);
+                opponentCar.group.position.set(0, -2, isHost ? 10 : -10);
+                
+                isPlaying = true;
+            });
+
+            // Menerima Data dari Lawan secara Real-time
+            conn.on('data', (data) => {
+                if (data.type === 'update') {
+                    opponentCar.group.position.set(data.x, data.y, data.z);
+                    opponentCar.group.rotation.y = data.ry;
+                    opponentCar.fire.visible = data.fire;
+                } else if (data.type === 'win') {
+                    triggerWin("LAWAN MENANG!", "#ff00ea");
+                }
+            });
+        }
+
+        // === INPUT HANDLER ===
+        document.addEventListener('keydown', (e) => { if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = true; });
+        document.addEventListener('keyup', (e) => { if(keys.hasOwnProperty(e.key.toLowerCase())) keys[e.key.toLowerCase()] = false; });
+
+        // === GAME LOOP ===
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (isPlaying && !isGameOver) {
+                // 1. KONTROL MOBIL LOKAL
+                const gas = keys.w || keys.arrowup;
+                const rem = keys.s || keys.arrowdown;
+                const left = keys.a || keys.arrowleft;
+                const right = keys.d || keys.arrowright;
+
+                const maxSpeed = (myCar.boostTimer > 0) ? 2.8 : 1.6;
+                if(myCar.boostTimer > 0) myCar.boostTimer--;
+
+                if (gas || myCar.boostTimer > 0) { myCar.speed += 0.03; myCar.fire.visible = true; }
+                else if (rem) { myCar.speed -= 0.06; myCar.fire.visible = false; }
+                else { myCar.fire.visible = false; }
+
+                myCar.speed *= 0.98;
+                myCar.speed = Math.max(Math.min(myCar.speed, maxSpeed), -0.5);
+
+                if (Math.abs(myCar.speed) > 0.01) {
+                    const turn = 0.04 * (myCar.speed > 0 ? 1 : -1);
+                    if (left) myCar.group.rotation.y += turn;
+                    if (right) myCar.group.rotation.y -= turn;
+                }
+
+                myCar.group.translateX(myCar.speed);
+
+                // Cek Item Booster
+                items.forEach(item => {
+                    if (item.visible && myCar.group.position.distanceTo(item.position) < 4) {
+                        item.visible = false;
+                        myCar.boostTimer = 100;
+                    }
+                });
+
+                document.getElementById('boost-alert').style.display = (myCar.boostTimer > 0) ? 'block' : 'none';
+                document.getElementById('dist-text').innerText = Math.max(0, Math.floor(finishX - myCar.group.position.x));
+
+                // 2. KIRIM POSISI KE LAWAN VIA PEERJS
+                if (conn && conn.open) {
+                    conn.send({
+                        type: 'update',
+                        x: myCar.group.position.x, y: myCar.group.position.y, z: myCar.group.position.z,
+                        ry: myCar.group.rotation.y, fire: myCar.fire.visible
+                    });
+                }
+
+                // 3. CEK FINISH
+                if (myCar.group.position.x >= finishX) {
+                    conn.send({ type: 'win' });
+                    triggerWin("KAMU MENANG!", "#00f3ff");
+                }
+
+                // 4. KAMERA KANAN/KIRI MENGIKUTI MOBIL SAYA
+                const camOffset = new THREE.Vector3(-20, 8, 0).applyMatrix4(myCar.group.matrixWorld);
+                camera.position.lerp(camOffset, 0.1);
+                camera.lookAt(myCar.group.position);
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function triggerWin(titleText, colorHex) {
+            isGameOver = true;
+            document.getElementById('hud').style.display = 'none';
+            const winScreen = document.getElementById('win-screen');
+            winScreen.style.display = 'block';
+            winScreen.style.borderColor = colorHex;
+            document.getElementById('win-title').innerText = titleText;
+            document.getElementById('win-title').style.color = colorHex;
+        }
+
+        animate();
+    </script>
+</body>
+</html>
